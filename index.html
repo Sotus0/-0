@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Werewolf Ultimate GM Tool</title>
+    <style>
+        :root { --village: #27ae60; --wolf: #c0392b; --third: #f39c12; --hunt: #8e44ad; --bg: #0f0f1a; --card: #1c1c24; }
+        body { font-family: 'Kanit', sans-serif; background: var(--bg); color: #e0e0e0; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        
+        /* Dashboard */
+        .dashboard { position: sticky; top: 10px; z-index: 100; background: #252535; padding: 20px; border-radius: 15px; border: 2px solid #444; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-around; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .stat-box { text-align: center; }
+        .stat-label { font-size: 0.8em; color: #aaa; display: block; }
+        .stat-num { font-size: 1.5em; font-weight: bold; color: #fff; }
+        input[type="number"] { width: 60px; background: #000; color: #fff; border: 1px solid #555; padding: 5px; border-radius: 5px; font-size: 1.2em; text-align: center; }
+
+        /* Role Selection Sections */
+        h2 { border-bottom: 2px solid #333; padding-bottom: 10px; margin-top: 30px; }
+        .section-v { color: var(--village); }
+        .section-w { color: var(--wolf); }
+        .section-t { color: var(--third); }
+        .section-h { color: var(--hunt); }
+
+        .role-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; margin-top: 15px; }
+        .role-card { background: var(--card); border-radius: 12px; padding: 15px; border-left: 5px solid #444; position: relative; }
+        .v-side { border-left-color: var(--village); }
+        .w-side { border-left-color: var(--wolf); }
+        .t-side { border-left-color: var(--third); }
+        .h-side { border-left-color: var(--hunt); }
+
+        .role-name { font-weight: bold; color: #fff; font-size: 1.1em; }
+        .role-score { float: right; font-weight: bold; }
+        .role-desc { font-size: 0.8em; color: #bbb; margin: 10px 0; min-height: 40px; }
+        
+        .controls { display: flex; align-items: center; gap: 15px; margin-top: 10px; }
+        .btn-c { background: #333; color: #fff; border: none; width: 30px; height: 30px; border-radius: 5px; cursor: pointer; font-size: 1.2em; transition: 0.2s; }
+        .btn-c:hover { background: #555; }
+        .count-val { font-size: 1.2em; font-weight: bold; width: 25px; text-align: center; color: white; }
+
+        /* Draw Section */
+        .draw-section { display: none; margin-top: 40px; text-align: center; background: #1a1a2e; padding: 30px; border-radius: 20px; }
+        input[type="text"] { padding: 12px; border-radius: 8px; border: 1px solid #444; background: #000; color: #fff; width: 250px; font-size: 1.1em; }
+        .btn-draw { background: var(--wolf); color: #fff; padding: 12px 30px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .player-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; margin-top: 30px; }
+        .p-card { background: #fff; color: #000; padding: 15px; border-radius: 10px; text-align: center; }
+        .blur { filter: blur(8px); background: #eee; margin: 10px 0; padding: 5px; display: block; font-weight: bold; user-select: none; }
+
+        /* GM View */
+        #gm-view { display: none; margin-top: 40px; background: #000; padding: 25px; border-radius: 20px; border: 2px solid var(--village); }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #333; padding: 12px; text-align: left; }
+        th { background: #111; color: var(--village); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="dashboard">
+        <div class="stat-box">
+            <span class="stat-label">จำนวนผู้เล่น</span>
+            <input type="number" id="target-players" value="5" min="3" onchange="sync()">
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">เลือกบทบาทแล้ว</span>
+            <span id="current-count" class="stat-num">0</span> <span class="stat-num">/ <span id="target-display">5</span></span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Balance Score</span>
+            <span id="balance-score" class="stat-num">0</span>
+        </div>
+        <button id="lock-btn" class="btn-draw" style="background: var(--village); display: none;" onclick="startDrawing()">ยืนยัน & เริ่มสุ่ม</button>
+    </div>
+
+    <div id="setup-view">
+        <h2 class="section-v">🛡️ Villager (ฝั่งมนุษย์)</h2>
+        <div class="role-grid" id="grid-v"></div>
+
+        <h2 class="section-w">🐺 Werewolf (ฝั่งหมาป่า)</h2>
+        <div class="role-grid" id="grid-w"></div>
+
+        <h2 class="section-t">🃏 Others (บทบาทอิสระ)</h2>
+        <div class="role-grid" id="grid-t"></div>
+
+        <h2 class="section-h">⚔️ Hunting Party (ภาคเสริม)</h2>
+        <div class="role-grid" id="grid-h"></div>
+    </div>
+
+    <div id="draw-view" class="draw-section">
+        <h2>ส่งเครื่องให้ผู้เล่นพิมพ์ชื่อและสุ่ม</h2>
+        <div id="input-group">
+            <input type="text" id="player-name" placeholder="ชื่อเล่นผู้เล่น...">
+            <button class="btn-draw" onclick="processDraw()">สุ่มบทบาท!</button>
+        </div>
+        <div id="player-cards" class="player-cards"></div>
+        <button id="gm-trigger" class="btn-draw" style="width:100%; margin-top:30px; display:none; background:var(--hunt);" onclick="finalGM()">เปิดหน้าจอ GM (ห้ามให้ใครดู)</button>
+    </div>
+
+    <div id="gm-view">
+        <h2 style="text-align:center; color: var(--village);">🕵️ GM MASTER VIEW</h2>
+        <table>
+            <thead>
+                <tr><th>#</th><th>ชื่อ</th><th>บทบาท</th><th>ความสามารถ</th></tr>
+            </thead>
+            <tbody id="gm-tbody"></tbody>
+        </table>
+        <button class="btn-draw" style="margin-top:20px; background:#444;" onclick="location.reload()">ล้างข้อมูล/เริ่มใหม่</button>
+    </div>
+</div>
+
+<script>
+    const roleData = {
+        v: [
+            {n:"ชาวบ้าน (Villager)", s:1, d:"ไล่ล่าหามนุษย์หมาป่าให้เจอและกำจัดทิ้ง"},
+            {n:"เทพพยากรณ์ (Seer)", s:7, d:"ตรวจสอบผู้เล่นหนึ่งคนว่าเป็นหมาป่าหรือไม่"},
+            {n:"จอมเวท (Spellcaster)", s:1, d:"เลือกผู้เล่นหนึ่งคนให้ห้ามพูดในวันถัดไป"},
+            {n:"กามเทพ (Cupid)", s:-3, d:"เลือกผู้เล่นสองคนให้เป็นคู่กันในคืนแรก"},
+            {n:"บอดี้การ์ด (Bodyguard)", s:3, d:"เลือกปกป้องหนึ่งคนไม่ให้ถูกกำจัดในคืนนั้น"},
+            {n:"ญาณทิพย์ (Aura Seer)", s:3, d:"ตรวจสอบผู้เล่นว่าเป็นตัวละครพิเศษหรือไม่"},
+            {n:"ขี้เมา (Drunk)", s:4, d:"รู้บทตัวเองหลังคืนที่ 3"},
+            {n:"เจ้าชาย (Prince)", s:3, d:"ถ้าถูกโหวตออกจะไม่ตาย"},
+            {n:"นักบวช (Priest)", s:3, d:"เลือกหนึ่งคนให้รอดจากการกำจัด 1 ครั้ง/เกม"},
+            {n:"นักสืบ (P.I.)", s:3, d:"เช็คคนและเพื่อนข้างๆ ว่ามีหมาป่าหรือไม่"},
+            {n:"ตัวป่วน (Troublemaker)", s:-3, d:"ป่วนให้โหวตออกได้ 2 คนในวันรุ่งขึ้น"},
+            {n:"แม่มด (Witch)", s:4, d:"มียาชุบชีวิตและยาพิษอย่างละ 1 ขวด"},
+            {n:"แม่หมอ (Old Hag)", s:1, d:"สาปหนึ่งคนให้ออกจากหมู่บ้าน 1 วัน"},
+            {n:"ศิษย์เทพพยากรณ์", s:4, d:"จะกลายเป็น Seer เมื่อ Seer ตัวจริงตาย"},
+            {n:"นายกเทศมนตรี (Mayor)", s:2, d:"เสียงโหวตนับเป็น 2 เสียง"},
+            {n:"นายพราน (Hunter)", s:3, d:"ถ้าตาย สามารถเลือกฆ่าคนตายตามได้ 1 คน"},
+            {n:"ผู้ป่วยติดเชื้อ (Disease)", s:3, d:"ถ้าถูกหมาฆ่า คืนถัดไปหมาจะงดฆ่า"},
+            {n:"ผู้รักสันติ (Pacifist)", s:-1, d:"ต้องโหวตให้ผู้เล่นรอดเสมอ"},
+            {n:"พรายกระซิบ (Ghost)", s:2, d:"ตายคืนแรก และสื่อสารได้วันละ 1 ตัวอักษร"},
+            {n:"ภราดรแห่งเมสัน (Mason)", s:2, d:"ลืมตาดูพวกเดียวกันในคืนแรก"},
+            {n:"ภูตจำแลง (Doppelganger)", s:-2, d:"สวมรอยเป็นบทบาทของคนที่ถูกกำจัด"},
+            {n:"ลูกครึ่งหมาป่า (Lycan)", s:-1, d:"ฝั่งคนดีแต่ Seer จะเห็นเป็นหมาป่า"},
+            {n:"หนุ่มถึก (Tough Guy)", s:3, d:"ถ้าถูกหมาฆ่า จะไปตายในคืนถัดไป"},
+            {n:"ไอ้ทึ่ม (Villager Idiot)", s:2, d:"ต้องโหวตให้ผู้เล่นถูกกำจัดเสมอ"}
+        ],
+        w: [
+            {n:"หมาป่า (Werewolf)", s:-6, d:"ตื่นมาเลือกฆ่าผู้เล่น 1 คนในทุกคืน"},
+            {n:"หมาป่าเดียวดาย (Lone Wolf)", s:-5, d:"ชนะเมื่อเหลือรอดคนสุดท้ายคนเดียว"},
+            {n:"ลูกหมาป่า (Wolf Cup)", s:-8, d:"ถ้าตาย หมาป่าฆ่าได้ 2 คนในคืนถัดไป"},
+            {n:"สมุนรับใช้ (Minion)", s:-6, d:"รู้ว่าใครเป็นหมา แต่ไม่ใช่หมา"},
+            {n:"นางปีศาจ (Sorcerer)", s:-3, d:"ตรวจสอบหาตัว Seer ในแต่ละคืน"},
+            {n:"อันธพาล (Hoodlum)", s:0, d:"เลือก 2 คน ถ้าคนนั้นตายและเราอยู่จนจบ เราชนะ"},
+            {n:"ผู้ต้องคำสาป (Cursed)", s:-3, d:"ถ้าถูกหมาเลือกฆ่า จะกลายเป็นหมาแทน"}
+        ],
+        t: [
+            {n:"ยาจก (Tanner)", s:-2, d:"ชนะทันทีถ้าถูกโหวตออก"},
+            {n:"แวมไพร์ (Vampire)", s:-7, d:"ฆ่าคนตอนเช้าถัดไป หมาฆ่าแวมไม่ได้"},
+            {n:"เจ้าลัทธิ (Cult Leader)", s:1, d:"ชนะเมื่อทุกคนเข้าร่วมลัทธิหมด"}
+        ],
+        h: [
+            {n:"ผู้เผยตัวตน (Revealer)", s:4, d:"ชี้เป้าหมาป่า ถ้าไม่ใช่เราตายแทน"},
+            {n:"นักสะกดจิต (Mentalist)", s:6, d:"ตรวจสอบว่า 2 คนอยู่ฝ่ายเดียวกันหรือไม่"},
+            {n:"พรานหญิง (Huntress)", s:3, d:"ฆ่าคนได้ 1 คนในตอนกลางคืน (1 ครั้ง/เกม)"},
+            {n:"มือระเบิด (Mad Bomber)", s:-2, d:"ถ้าตาย คนข้างๆ ซ้ายขวาจะตายตาม"},
+            {n:"เทพผู้รู้แจ้ง (Mystic Seer)", s:9, d:"ตรวจสอบบทบาทได้แม่นยำชัดเจน"},
+            {n:"หมาป่าจ่าฝูง (Alpha Wolf)", s:-9, d:"เปลี่ยนเหยื่อให้เป็นหมาป่า (1 ครั้ง/เกม)"}
+        ]
+    };
+
+    let pool = [];
+    let counts = {};
+    let finalPlayers = [];
+
+    function init() {
+        Object.keys(roleData).forEach(group => {
+            const container = document.getElementById(`grid-${group}`);
+            roleData[group].forEach((role, idx) => {
+                const roleId = `${group}-${idx}`;
+                counts[roleId] = 0;
+                const card = document.createElement('div');
+                card.className = `role-card ${group}-side`;
+                card.innerHTML = `
+                    <span class="role-score" style="color:${role.s<0?'#ff4757':'#2ed573'}">${role.s>0?'+'+role.s:role.s}</span>
+                    <span class="role-name">${role.n}</span>
+                    <div class="role-desc">${role.d}</div>
+                    <div class="controls">
+                        <button class="btn-c" onclick="editCount('${roleId}', -1)">-</button>
+                        <span id="c-${roleId}" class="count-val">0</span>
+                        <button class="btn-c" onclick="editCount('${roleId}', 1)">+</button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        });
+        sync();
+    }
+
+    function editCount(roleId, val) {
+        let target = parseInt(document.getElementById('target-players').value);
+        let current = Object.values(counts).reduce((a, b) => a + b, 0);
+        
+        if (val > 0 && current >= target) return;
+        if (val < 0 && counts[roleId] <= 0) return;
+
+        counts[roleId] += val;
+        document.getElementById(`c-${roleId}`).innerText = counts[roleId];
+        sync();
+    }
+
+    function sync() {
+        let target = parseInt(document.getElementById('target-players').value);
+        let current = Object.values(counts).reduce((a, b) => a + b, 0);
+        let balance = 0;
+        pool = [];
+
+        Object.keys(roleData).forEach(group => {
+            roleData[group].forEach((role, idx) => {
+                const count = counts[`${group}-${idx}`];
+                for(let i=0; i<count; i++) {
+                    pool.push({...role});
+                    balance += role.s;
+                }
+            });
+        });
+
+        document.getElementById('target-display').innerText = target;
+        document.getElementById('current-count').innerText = current;
+        document.getElementById('balance-score').innerText = balance;
+        document.getElementById('lock-btn').style.display = (current === target) ? 'block' : 'none';
+    }
+
+    function startDrawing() {
+        document.getElementById('setup-view').style.display = 'none';
+        document.getElementById('draw-view').style.display = 'block';
+        pool.sort(() => Math.random() - 0.5);
+    }
+
+    function processDraw() {
+        const nameInp = document.getElementById('player-name');
+        const name = nameInp.value.trim();
+        if(!name) return alert("กรุณาใส่ชื่อผู้เล่น");
+
+        const role = pool.pop();
+        const pIdx = finalPlayers.length;
+        finalPlayers.push({name, role: role.n, desc: role.d});
+
+        const grid = document.getElementById('player-cards');
+        const card = document.createElement('div');
+        card.className = 'p-card';
+        card.innerHTML = `
+            <strong>${name}</strong>
+            <span id="v-${pIdx}" class="blur">********</span>
+            <button class="btn-c" style="width:100%; height:auto; padding:5px; font-size:0.8em; background:#444;" 
+                onmousedown="peek(${pIdx},true)" onmouseup="peek(${pIdx},false)"
+                ontouchstart="peek(${pIdx},true)" ontouchend="peek(${pIdx},false)">กดค้างเพื่อดูบท</button>
+        `;
+        grid.prepend(card);
+        nameInp.value = "";
+
+        if(pool.length === 0) {
+            document.getElementById('input-group').style.display = 'none';
+            document.getElementById('gm-trigger').style.display = 'block';
+        }
+    }
+
+    function peek(i, show) {
+        const el = document.getElementById(`v-${i}`);
+        el.innerText = show ? finalPlayers[i].role : "********";
+        el.style.filter = show ? "none" : "blur(8px)";
+    }
+
+    function finalGM() {
+        if(!confirm("ต้องการเปิดหน้าจอ GM หรือไม่? (ห้ามผู้เล่นคนอื่นแอบดู)")) return;
+        document.getElementById('draw-view').style.display = 'none';
+        document.getElementById('gm-view').style.display = 'block';
+        const tbody = document.getElementById('gm-tbody');
+        tbody.innerHTML = finalPlayers.map((p, i) => `
+            <tr>
+                <td>${i+1}</td>
+                <td>${p.name}</td>
+                <td><strong>${p.role}</strong></td>
+                <td>${p.desc}</td>
+            </tr>
+        `).join('');
+    }
+
+    init();
+</script>
+
+</body>
+</html>
